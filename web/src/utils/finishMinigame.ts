@@ -1,6 +1,6 @@
 import { fetchNui } from "./fetchNui";
-import { isEnvBrowser } from "./misc";
-import { stopGame } from "../stores/minigame.svelte";
+import { isEnvBrowser, notifyParent } from "./misc";
+import { game, stopGame } from "../stores/minigame.svelte";
 
 const RESULT_HOLD_MS = 1400;
 
@@ -21,12 +21,15 @@ export async function finishMinigame(
   showResult: (success: boolean) => void,
   extra?: Omit<MinigameResultPayload, "success">
 ) {
+  const session = game.session;
   showResult(success);
+  notifyParent({ type: "result", success });
   await new Promise((r) => window.setTimeout(r, RESULT_HOLD_MS));
   await fetchNui(
     "minigameResult",
     { success, ...(extra || {}) },
     { data: true, delay: 0 }
   );
-  if (isEnvBrowser()) stopGame();
+  // In the browser a new game may have started during the hold; leave it running.
+  if (isEnvBrowser() && game.session === session) stopGame();
 }

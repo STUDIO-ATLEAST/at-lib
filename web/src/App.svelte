@@ -12,7 +12,7 @@
     browserConfigs,
     randomColorMatchTarget,
   } from "./stores/minigameStore";
-  import { isEnvBrowser } from "./utils/misc";
+  import { isEmbed, isEnvBrowser, notifyParent } from "./utils/misc";
   import type { MinigameId, StartMinigamePayload } from "./types/minigame";
   import DevMenu from "./components/DevMenu.svelte";
   import Hud from "./components/hud/Hud.svelte";
@@ -61,8 +61,30 @@
       onNui("OPEN_DEVTOOLS", () => openDevTools()),
       onNui("CLOSE_DEVTOOLS", () => closeDevTools()),
     ];
+    if (embed) {
+      // Website demo: the page around the iframe picks the game.
+      offs.push(
+        onNui<{ id: MinigameId }>("DEMO_PLAY", (data) => {
+          if (!data?.id || !(data.id in browserConfigs)) return;
+          if (game.active) stopGame();
+          window.setTimeout(() => onBrowserLaunch(data.id), 0);
+          window.focus();
+        }),
+        onNui("DEMO_STOP", () => {
+          if (game.active) stopGame();
+        })
+      );
+      notifyParent({ type: "ready" });
+    }
     return () => offs.forEach((off) => off());
   });
+
+  const embed = isEmbed();
+  // Embed takes a same-site background path, e.g. ?embed&bg=/demos/bg.jpg
+  const embedBg = new URLSearchParams(window.location.search).get("bg") ?? "";
+  const previewBg = embed
+    ? /^\/[\w\-./]+$/.test(embedBg) ? embedBg : null
+    : "https://i.imgur.com/kiK65kg.jpeg";
 
   function onBrowserLaunch(gameId: MinigameId) {
     const seed = () => Math.floor(Math.random() * 2147483646) + 1;
@@ -106,14 +128,13 @@
   }
 </script>
 
-{#if isEnvBrowser()}
-  <div
-    class="preview-bg"
-    style="background-image: url(https://i.imgur.com/kiK65kg.jpeg)"
-  ></div>
+{#if isEnvBrowser() && previewBg}
+  <div class="preview-bg" style="background-image: url({previewBg})"></div>
 {/if}
 
-<Hud />
+{#if !embed}
+  <Hud />
+{/if}
 
 <DevMenu
   mounted={game.showDevTools && !game.active}
